@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useState } from 'react';
 import {
@@ -72,124 +71,77 @@ export default function BillsScreen() {
     setIsProcessingPayment(true);
 
     try {
-      const deepLink = Linking.createURL('/bills');
-
-      // Direct Stripe mode (testing only). Uses secret key on device.
-      if (STRIPE_SECRET_KEY) {
-        const formBody: string[] = [];
-        const data = {
-          success_url: deepLink,
-          cancel_url: deepLink,
-          'payment_method_types[0]': 'card',
-          mode: 'payment',
-          'line_items[0][price_data][currency]': 'usd',
-          'line_items[0][price_data][product_data][name]': `${getTypeInfo(selectedBill.type).label} - ${selectedBill.userName}`,
-          'line_items[0][price_data][unit_amount]': Math.round(selectedBill.amount * 100).toString(),
-          'line_items[0][quantity]': '1',
-        };
-
-        for (const property in data) {
-          const encodedKey = encodeURIComponent(property);
-          const encodedValue = encodeURIComponent(data[property as keyof typeof data]);
-          formBody.push(`${encodedKey}=${encodedValue}`);
-        }
-
-        const sessionResponse = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
-          },
-          body: formBody.join('&'),
-        });
-
-        const session = await sessionResponse.json();
-        if (!sessionResponse.ok || !session?.url) {
-          Alert.alert('Payment Error', session?.error?.message || 'Unable to create checkout session.');
-          return;
-        }
-
-        const result = await WebBrowser.openAuthSessionAsync(session.url, deepLink);
-        if (result.type !== 'success') {
-          Alert.alert('Payment Cancelled', 'You closed the payment window before completing payment.');
-          return;
-        }
-
-        const verifyResponse = await fetch(`https://api.stripe.com/v1/checkout/sessions/${session.id}`, {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
-          },
-        });
-        const verifyData = await verifyResponse.json();
-
-        if (verifyData?.payment_status === 'paid') {
-          await billsService.updateBillStatus(selectedBill.id, 'paid');
-          setBills((prev) => prev.map((b) => (
-            b.id === selectedBill.id
-              ? { ...b, status: 'paid' as BillStatus, paidAt: new Date() }
-              : b
-          )));
-          Alert.alert('Payment Successful', 'Your bill has been marked as paid.');
-        } else {
-          Alert.alert('Payment Pending', 'Payment was not confirmed.');
-        }
+      if (!STRIPE_SECRET_KEY) {
+        Alert.alert('Configuration Missing', 'EXPO_PUBLIC_STRIPE_SECRET_KEY is required for payments.');
         return;
       }
 
-      if (!BACKEND_BASE_URL) {
-        Alert.alert(
-          'Configuration Missing',
-          'Set EXPO_PUBLIC_STRIPE_SECRET_KEY for direct testing or EXPO_PUBLIC_BACKEND_BASE_URL for backend mode.'
-        );
-        return;
+      // Stripe requires HTTPS URLs for success/cancel redirects.
+      // /health is a real backend endpoint that returns 200; openAuthSessionAsync
+      // intercepts the redirect before the page loads, closing the browser.
+      const backendOrigin = BACKEND_BASE_URL || 'https://smartsociety-backend.onrender.com';
+      const stripeReturnUrl = `${backendOrigin}/health`;
+
+      const formBody: string[] = [];
+      const data = {
+        success_url: `${stripeReturnUrl}?status=success`,
+        cancel_url: `${stripeReturnUrl}?status=cancel`,
+        'payment_method_types[0]': 'card',
+        mode: 'payment',
+        'line_items[0][price_data][currency]': 'usd',
+        'line_items[0][price_data][product_data][name]': `${getTypeInfo(selectedBill.type).label} - ${selectedBill.userName}`,
+        'line_items[0][price_data][unit_amount]': Math.round(selectedBill.amount * 100).toString(),
+        'line_items[0][quantity]': '1',
+      };
+
+      for (const property in data) {
+        const encodedKey = encodeURIComponent(property);
+        const encodedValue = encodeURIComponent(data[property as keyof typeof data]);
+        formBody.push(`${encodedKey}=${encodedValue}`);
       }
 
-      // Payments must be created server-side. Client only requests a checkout session.
-      const response = await fetch(`${BACKEND_BASE_URL}/payments/create-checkout-session`, {
+      const sessionResponse = await fetch('https://api.stripe.com/v1/checkout/sessions', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
         },
-        body: JSON.stringify({
-          billId: selectedBill.id,
-          userId: user.uid,
-          amount: selectedBill.amount,
-          title: `${getTypeInfo(selectedBill.type).label} - ${selectedBill.userName}`,
-          successUrl: deepLink,
-          cancelUrl: deepLink,
-        }),
+        body: formBody.join('&'),
       });
 
-      const session = await response.json();
-
-      if (!response.ok || !session?.url) {
-        Alert.alert('Payment Error', session?.message || 'Unable to start payment session.');
+      const session = await sessionResponse.json();
+      if (!sessionResponse.ok || !session?.url) {
+        Alert.alert('Payment Error', session?.error?.message || 'Unable to create checkout session.');
         return;
       }
 
-      const result = await WebBrowser.openAuthSessionAsync(session.url, deepLink);
-
+      const result = await WebBrowser.openAuthSessionAsync(session.url, stripeReturnUrl);
       if (result.type !== 'success') {
         Alert.alert('Payment Cancelled', 'You closed the payment window before completing payment.');
         return;
       }
 
-      const verifyResponse = await fetch(`${BACKEND_BASE_URL}/payments/confirm-checkout-session`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          sessionId: session.sessionId,
-          billId: selectedBill.id,
-          userId: user.uid,
-        }),
+      const verifyResponse = await fetch(`https://api.stripe.com/v1/checkout/sessions/${session.id}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}` },
       });
       const verifyData = await verifyResponse.json();
 
-      if (verifyResponse.ok && verifyData?.status === 'paid') {
+      if (verifyData?.payment_status === 'paid') {
         await billsService.updateBillStatus(selectedBill.id, 'paid');
+
+        // Notify backend so server-side records stay in sync (fire-and-forget).
+        if (BACKEND_BASE_URL) {
+          fetch(`${BACKEND_BASE_URL}/payments/confirm-checkout-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              billId: selectedBill.id,
+              paymentIntentId: verifyData.payment_intent || null,
+            }),
+          }).catch(() => {});
+        }
+
         setBills((prev) => prev.map((b) => (
           b.id === selectedBill.id
             ? { ...b, status: 'paid' as BillStatus, paidAt: new Date() }
@@ -197,9 +149,8 @@ export default function BillsScreen() {
         )));
         Alert.alert('Payment Successful', 'Your bill has been marked as paid.');
       } else {
-        Alert.alert('Payment Cancelled', 'The payment was not completed.');
+        Alert.alert('Payment Pending', 'Payment was not confirmed.');
       }
-
     } catch (error) {
       console.error('Payment flow error:', error);
       Alert.alert('Payment Failed', 'An error occurred while launching Checkout.');
