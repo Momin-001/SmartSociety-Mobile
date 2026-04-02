@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Linking from 'expo-linking';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { resolveBackendBaseUrl } from '../../src/config/backend';
 import { billsService } from '../../src/services/billsService';
+import { openStripeCheckoutSessionAsync } from '../../src/utils/openStripeCheckoutSession';
 import { BorderRadius, Colors, Shadows, Spacing, Typography } from '../../src/theme';
 import { Bill, BillStatus } from '../../src/types/bill.types';
 
@@ -62,85 +63,74 @@ export default function BillsScreen() {
   };
 
   const BACKEND_BASE_URL = resolveBackendBaseUrl(process.env.EXPO_PUBLIC_BACKEND_BASE_URL);
-  // Temporary client-side Stripe key for testing only.
-  const STRIPE_SECRET_KEY = process.env.EXPO_PUBLIC_STRIPE_SECRET_KEY
-    || '';
 
   const handleStripePayment = async () => {
     if (!selectedBill || !user?.uid) return;
     setIsProcessingPayment(true);
 
     try {
-      if (!STRIPE_SECRET_KEY) {
-        Alert.alert('Configuration Missing', 'EXPO_PUBLIC_STRIPE_SECRET_KEY is required for payments.');
+      if (!BACKEND_BASE_URL) {
+        Alert.alert('Configuration Missing', 'EXPO_PUBLIC_BACKEND_BASE_URL is required for payments.');
         return;
       }
 
-      // Stripe requires HTTPS URLs for success/cancel redirects.
-      // /health is a real backend endpoint that returns 200; openAuthSessionAsync
-      // intercepts the redirect before the page loads, closing the browser.
-      const backendOrigin = BACKEND_BASE_URL || 'https://smartsociety-backend.onrender.com';
-      const stripeReturnUrl = `${backendOrigin}/health`;
+      const backendOrigin = BACKEND_BASE_URL;
 
-      const formBody: string[] = [];
-      const data = {
-        success_url: `${stripeReturnUrl}?status=success`,
-        cancel_url: `${stripeReturnUrl}?status=cancel`,
-        'payment_method_types[0]': 'card',
-        mode: 'payment',
-        'line_items[0][price_data][currency]': 'usd',
-        'line_items[0][price_data][product_data][name]': `${getTypeInfo(selectedBill.type).label} - ${selectedBill.userName}`,
-        'line_items[0][price_data][unit_amount]': Math.round(selectedBill.amount * 100).toString(),
-        'line_items[0][quantity]': '1',
-      };
-
-      for (const property in data) {
-        const encodedKey = encodeURIComponent(property);
-        const encodedValue = encodeURIComponent(data[property as keyof typeof data]);
-        formBody.push(`${encodedKey}=${encodedValue}`);
+      // Wake Render free tier (cold start) before Stripe + redirect flow hits the backend.
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 90000);
+        await fetch(`${backendOrigin}/health`, { signal: ctrl.signal });
+        clearTimeout(t);
+      } catch {
+        /* still try payment; Stripe itself does not need Render */
       }
 
-      const sessionResponse = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      // Build return URL from app scheme so standalone builds get a valid deep link.
+      const appReturnUrl = Linking.createURL('/bills');
+      const stripeRedirectUrl = `${backendOrigin}/payments/stripe-return?returnUrl=${encodeURIComponent(appReturnUrl)}`;
+
+      const sessionResponse = await fetch(`${backendOrigin}/payments/create-checkout-session`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
+          'Content-Type': 'application/json',
         },
-        body: formBody.join('&'),
+        body: JSON.stringify({
+          billId: selectedBill.id,
+          amount: selectedBill.amount,
+          currency: 'usd',
+          successUrl: stripeRedirectUrl,
+          cancelUrl: stripeRedirectUrl,
+          description: `${getTypeInfo(selectedBill.type).label} - ${selectedBill.userName || 'Resident'}`,
+        }),
       });
 
       const session = await sessionResponse.json();
-      if (!sessionResponse.ok || !session?.url) {
+      const checkoutUrl = session?.checkoutUrl || session?.url || null;
+      const checkoutSessionId = session?.sessionId || session?.id || null;
+      if (!sessionResponse.ok || !checkoutUrl) {
         Alert.alert('Payment Error', session?.error?.message || 'Unable to create checkout session.');
         return;
       }
 
-      const result = await WebBrowser.openAuthSessionAsync(session.url, stripeReturnUrl);
+      const result = await openStripeCheckoutSessionAsync(checkoutUrl, appReturnUrl);
       if (result.type !== 'success') {
         Alert.alert('Payment Cancelled', 'You closed the payment window before completing payment.');
         return;
       }
 
-      const verifyResponse = await fetch(`https://api.stripe.com/v1/checkout/sessions/${session.id}`, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}` },
+      const confirmResponse = await fetch(`${backendOrigin}/payments/confirm-checkout-session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          billId: selectedBill.id,
+          checkoutSessionId,
+        }),
       });
-      const verifyData = await verifyResponse.json();
+      const confirmData = await confirmResponse.json();
 
-      if (verifyData?.payment_status === 'paid') {
+      if (confirmResponse.ok && confirmData?.success) {
         await billsService.updateBillStatus(selectedBill.id, 'paid');
-
-        // Notify backend so server-side records stay in sync (fire-and-forget).
-        if (BACKEND_BASE_URL) {
-          fetch(`${BACKEND_BASE_URL}/payments/confirm-checkout-session`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              billId: selectedBill.id,
-              paymentIntentId: verifyData.payment_intent || null,
-            }),
-          }).catch(() => {});
-        }
 
         setBills((prev) => prev.map((b) => (
           b.id === selectedBill.id
@@ -149,7 +139,7 @@ export default function BillsScreen() {
         )));
         Alert.alert('Payment Successful', 'Your bill has been marked as paid.');
       } else {
-        Alert.alert('Payment Pending', 'Payment was not confirmed.');
+        Alert.alert('Payment Pending', confirmData?.error || 'Payment was not confirmed.');
       }
     } catch (error) {
       console.error('Payment flow error:', error);

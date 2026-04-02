@@ -57,6 +57,7 @@ export const OnboardingSlide: React.FC<OnboardingSlideProps> = ({
               autoPlay
               loop
               speed={0.8}
+              renderMode="SOFTWARE"
             />
           </LinearGradient>
           

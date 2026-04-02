@@ -1,31 +1,27 @@
 // app/(auth)/signup.tsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
   Alert,
   Dimensions,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import LottieView from 'lottie-react-native';
-import Animated, {
-  FadeInDown,
-  FadeInUp,
-  SlideInDown,
-} from 'react-native-reanimated';
+import Animated, { FadeInUp, SlideInDown } from 'react-native-reanimated';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Input } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
 import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../src/theme';
 import { auth, db } from '../../src/config/firebase';
+import { AuthHeroAnimated } from '../../src/components/auth/AuthHeroAnimated';
 
 const { height } = Dimensions.get('window');
 
@@ -44,7 +40,6 @@ interface SignupFormData {
 
 export default function SignupScreen() {
   const router = useRouter();
-  const lottieRef = useRef<LottieView>(null);
   const [formData, setFormData] = useState<SignupFormData>({
     fullName: '',
     email: '',
@@ -59,10 +54,6 @@ export default function SignupScreen() {
   });
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Partial<SignupFormData>>({});
-
-  useEffect(() => {
-    lottieRef.current?.play();
-  }, []);
 
   const updateField = (field: keyof SignupFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -174,171 +165,164 @@ export default function SignupScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-    >
-      <View style={styles.container}>
-        <LinearGradient
-          colors={[Colors.primary[500], Colors.primary[600], Colors.primary[700]]}
-          style={styles.topSection}
-        >
-          <View style={styles.decorativeCircle1} />
-          <View style={styles.decorativeCircle2} />
-          <View style={styles.decorativeCircle3} />
+    <View style={styles.container}>
+      <LinearGradient
+        colors={[Colors.primary[500], Colors.primary[600], Colors.primary[700]]}
+        style={styles.topSection}
+      >
+        <View style={styles.decorativeCircle1} />
+        <View style={styles.decorativeCircle2} />
+        <View style={styles.decorativeCircle3} />
 
-          <SafeAreaView style={styles.topContent}>
-            <Animated.View entering={FadeInUp.duration(1000)} style={styles.animationContainer}>
-              <LottieView
-                ref={lottieRef}
-                source={require('../../assets/animations/auth.json')} // Add your signup Lottie
-                style={styles.lottieAnimation}
-                autoPlay
-                loop
-                speed={0.8}
-              />
-            </Animated.View>
+        <SafeAreaView style={styles.topContent}>
+          <AuthHeroAnimated />
 
-            <Animated.View entering={FadeInUp.delay(200).duration(800)}>
-              <Text style={styles.welcomeTitle}>Join Smart Society</Text>
-              <Text style={styles.welcomeSubtitle}>Create your account to get started</Text>
-            </Animated.View>
-          </SafeAreaView>
-        </LinearGradient>
+          <Animated.View entering={FadeInUp.delay(200).duration(800)}>
+            <Text style={styles.welcomeTitle}>Join Smart Society</Text>
+            <Text style={styles.welcomeSubtitle}>Create your account to get started</Text>
+          </Animated.View>
+        </SafeAreaView>
+      </LinearGradient>
 
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <Animated.View
           entering={SlideInDown.duration(1000).springify()}
           style={styles.drawerContainer}
         >
           <View style={styles.handleBar} />
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.keyboardView}
+          <KeyboardAwareScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            bounces={false}
+            enableOnAndroid
+            enableAutomaticScroll
+            extraHeight={Platform.OS === 'android' ? 140 : 0}
+            extraScrollHeight={Platform.OS === 'android' ? 24 : 16}
+            enableResetScrollToCoords
+            resetScrollToCoords={{ x: 0, y: 0 }}
+            keyboardOpeningTime={0}
           >
-            <ScrollView
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              bounces={false}
-            >
-              <View style={styles.formContainer}>
-                <Text style={styles.formTitle}>Create Account</Text>
+            <View style={styles.formContainer}>
+            <Text style={styles.formTitle}>Create Account</Text>
 
-                <Input
-                  label="Full Name"
-                  placeholder="Enter your full name"
-                  value={formData.fullName}
-                  onChangeText={(value) => updateField('fullName', value)}
-                  icon="person-outline"
-                  error={errors.fullName}
-                />
+            <Input
+              label="Full Name"
+              placeholder="Enter your full name"
+              value={formData.fullName}
+              onChangeText={(value) => updateField('fullName', value)}
+              icon="person-outline"
+              error={errors.fullName}
+            />
 
-                <Input
-                  label="Email Address"
-                  placeholder="Enter your email"
-                  value={formData.email}
-                  onChangeText={(value) => updateField('email', value)}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  icon="mail-outline"
-                  error={errors.email}
-                />
+            <Input
+              label="Email Address"
+              placeholder="Enter your email"
+              value={formData.email}
+              onChangeText={(value) => updateField('email', value)}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              icon="mail-outline"
+              error={errors.email}
+            />
 
-                <Input
-                  label="Phone Number"
-                  placeholder="03XX-XXXXXXX"
-                  value={formData.phone}
-                  onChangeText={(value) => updateField('phone', value)}
-                  keyboardType="phone-pad"
-                  icon="call-outline"
-                  error={errors.phone}
-                />
+            <Input
+              label="Phone Number"
+              placeholder="03XX-XXXXXXX"
+              value={formData.phone}
+              onChangeText={(value) => updateField('phone', value)}
+              keyboardType="phone-pad"
+              icon="call-outline"
+              error={errors.phone}
+            />
 
-                <Input
-                  label="House Number"
-                  placeholder="Enter your house number"
-                  value={formData.houseNumber}
-                  onChangeText={(value) => updateField('houseNumber', value)}
-                  icon="home-outline"
-                  error={errors.houseNumber}
-                />
-                <Input
-                  label="Flat Number"
-                  placeholder="Enter your flat number (optional)"
-                  value={formData.flatNumber}
-                  onChangeText={(value) => updateField('flatNumber', value)}
-                  icon="grid-outline"
-                  error={errors.flatNumber}
-                />
-                <Input
-                  label="Block"
-                  placeholder="Enter block (optional)"
-                  value={formData.block}
-                  onChangeText={(value) => updateField('block', value)}
-                  icon="business-outline"
-                  error={errors.block}
-                />
-                <Input
-                  label="Floor"
-                  placeholder="Enter floor (optional)"
-                  value={formData.floor}
-                  onChangeText={(value) => updateField('floor', value)}
-                  icon="layers-outline"
-                  error={errors.floor}
-                />
+            <Input
+              label="House Number"
+              placeholder="Enter your house number"
+              value={formData.houseNumber}
+              onChangeText={(value) => updateField('houseNumber', value)}
+              icon="home-outline"
+              error={errors.houseNumber}
+            />
+            <Input
+              label="Flat Number"
+              placeholder="Enter your flat number (optional)"
+              value={formData.flatNumber}
+              onChangeText={(value) => updateField('flatNumber', value)}
+              icon="grid-outline"
+              error={errors.flatNumber}
+            />
+            <Input
+              label="Block"
+              placeholder="Enter block (optional)"
+              value={formData.block}
+              onChangeText={(value) => updateField('block', value)}
+              icon="business-outline"
+              error={errors.block}
+            />
+            <Input
+              label="Floor"
+              placeholder="Enter floor (optional)"
+              value={formData.floor}
+              onChangeText={(value) => updateField('floor', value)}
+              icon="layers-outline"
+              error={errors.floor}
+            />
 
-                <Input
-                  label="CNIC"
-                  placeholder="XXXXX-XXXXXXX-X"
-                  value={formData.cnic}
-                  onChangeText={(value) => updateField('cnic', value)}
-                  keyboardType="number-pad"
-                  icon="card-outline"
-                  error={errors.cnic}
-                />
+            <Input
+              label="CNIC"
+              placeholder="XXXXX-XXXXXXX-X"
+              value={formData.cnic}
+              onChangeText={(value) => updateField('cnic', value)}
+              keyboardType="number-pad"
+              icon="card-outline"
+              error={errors.cnic}
+            />
 
-                <Input
-                  label="Password"
-                  placeholder="Create a password"
-                  value={formData.password}
-                  onChangeText={(value) => updateField('password', value)}
-                  isPassword
-                  icon="lock-closed-outline"
-                  error={errors.password}
-                />
+            <Input
+              label="Password"
+              placeholder="Create a password"
+              value={formData.password}
+              onChangeText={(value) => updateField('password', value)}
+              isPassword
+              icon="lock-closed-outline"
+              error={errors.password}
+            />
 
-                <Input
-                  label="Confirm Password"
-                  placeholder="Confirm your password"
-                  value={formData.confirmPassword}
-                  onChangeText={(value) => updateField('confirmPassword', value)}
-                  isPassword
-                  icon="lock-closed-outline"
-                  error={errors.confirmPassword}
-                />
+            <Input
+              label="Confirm Password"
+              placeholder="Confirm your password"
+              value={formData.confirmPassword}
+              onChangeText={(value) => updateField('confirmPassword', value)}
+              isPassword
+              icon="lock-closed-outline"
+              error={errors.confirmPassword}
+            />
 
-                <Button
-                  title="Create Account"
-                  onPress={handleSignup}
-                  isLoading={isLoading}
-                  fullWidth
-                  style={styles.signupButton}
-                />
+            <Button
+              title="Create Account"
+              onPress={handleSignup}
+              isLoading={isLoading}
+              fullWidth
+              style={styles.signupButton}
+            />
 
-                <View style={styles.signinContainer}>
-                  <Text style={styles.signinText}>Already have an account? </Text>
-                  <TouchableOpacity onPress={() => router.back()}>
-                    <Text style={styles.signinLink}>Sign In</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </ScrollView>
-          </KeyboardAvoidingView>
+            <View style={styles.signinContainer}>
+              <Text style={styles.signinText}>Already have an account? </Text>
+              <TouchableOpacity onPress={() => router.back()}>
+                <Text style={styles.signinLink}>Sign In</Text>
+              </TouchableOpacity>
+            </View>
+            </View>
+          </KeyboardAwareScrollView>
         </Animated.View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -388,16 +372,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     zIndex: 1,
   },
-  animationContainer: {
-    width: 200,
-    height: 150,
-    marginTop: -20,
-
-  },
-  lottieAnimation: {
-    width: '100%',
-    height: '105%',
-  },
   welcomeTitle: {
     ...Typography.h2,
     color: Colors.text.inverse,
@@ -423,6 +397,9 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 10,
   },
+  keyboardContainer: {
+    flex: 1,
+  },
   handleBar: {
     width: 40,
     height: 4,
@@ -431,16 +408,13 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: Spacing.lg,
   },
-  keyboardView: {
-    flex: 1,
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.xxxl,
   },
   formContainer: {
-    flex: 1,
+    paddingBottom: Spacing.lg,
   },
   formTitle: {
     ...Typography.h3,

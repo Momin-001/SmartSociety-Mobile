@@ -2,12 +2,15 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/contexts/AuthContext';
 import { NotificationsProvider } from '../src/contexts/NotificationsContext';
 import { Colors } from '../src/theme';
 
+// Lets in-app Safari / ASWebAuthenticationSession hand off custom-scheme return URLs after Stripe.
+WebBrowser.maybeCompleteAuthSession();
 
 let isSplashHidden = false;
 
@@ -21,17 +24,18 @@ function RootLayoutNav() {
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoading) return;
-
-    const inAuthGroup = segments[0] === '(auth)';
-    const inOnboarding = segments[0] === '(onboarding)';
-    const inTabs = segments[0] === '(tabs)';
-
+    // Ensure the native splash always goes away, even if auth loading is slow.
     if (!isSplashHidden) {
       SplashScreen.hideAsync()
         .catch(() => {/* already hidden */ })
         .finally(() => { isSplashHidden = true; });
     }
+
+    if (isLoading) return;
+
+    const inAuthGroup = segments[0] === '(auth)';
+    const inOnboarding = segments[0] === '(onboarding)';
+    const inTabs = segments[0] === '(tabs)';
 
     if (!hasCompletedOnboarding && !inOnboarding) {
       router.replace('/(onboarding)');

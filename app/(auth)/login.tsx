@@ -1,64 +1,61 @@
 // app/(auth)/login.tsx
-import React, { useState, useRef, useEffect } from 'react';
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import React, { useState } from "react";
+import {
   Alert,
   Dimensions,
-} from 'react-native';
-import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import LottieView from 'lottie-react-native';
-import Animated, {
-  FadeInDown,
-  FadeInUp,
-  SlideInDown,
-  useAnimatedStyle,
-  withSpring,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
-import { sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { Input } from '../../src/components/ui/Input';
-import { Button } from '../../src/components/ui/Button';
-import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../src/theme';
-import { auth, db } from '../../src/config/firebase';
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeInUp, SlideInDown } from "react-native-reanimated";
+import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { AuthHeroAnimated } from "../../src/components/auth/AuthHeroAnimated";
+import { Button } from "../../src/components/ui/Button";
+import { Input } from "../../src/components/ui/Input";
+import { auth, db } from "../../src/config/firebase";
+import {
+  BorderRadius,
+  Colors,
+  Shadows,
+  Spacing,
+  Typography,
+} from "../../src/theme";
 
-const { height } = Dimensions.get('window');
+const { height } = Dimensions.get("window");
 
 export default function LoginScreen() {
   const router = useRouter();
-  const lottieRef = useRef<LottieView>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
-
-  useEffect(() => {
-    lottieRef.current?.play();
-  }, []);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>(
+    {},
+  );
 
   const validateForm = () => {
     const newErrors: { email?: string; password?: string } = {};
 
     if (!email) {
-      newErrors.email = 'Email is required';
+      newErrors.email = "Email is required";
     } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Email is invalid';
+      newErrors.email = "Email is invalid";
     }
 
     if (!password) {
-      newErrors.password = 'Password is required';
+      newErrors.password = "Password is required";
     } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+      newErrors.password = "Password must be at least 6 characters";
     }
 
     setErrors(newErrors);
@@ -70,13 +67,17 @@ export default function LoginScreen() {
 
     setIsLoading(true);
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const userCredential = await signInWithEmailAndPassword(
+        auth,
+        email,
+        password,
+      );
 
-      const userDoc = await getDoc(doc(db, 'users', userCredential.user.uid));
+      const userDoc = await getDoc(doc(db, "users", userCredential.user.uid));
 
       if (!userDoc.exists()) {
         await auth.signOut();
-        Alert.alert('Error', 'User data not found. Please contact admin.');
+        Alert.alert("Error", "User data not found. Please contact admin.");
         setIsLoading(false);
         return;
       }
@@ -86,9 +87,9 @@ export default function LoginScreen() {
       if (!userData.isApproved) {
         await auth.signOut();
         Alert.alert(
-          'Account Pending Approval',
-          'Your account is pending admin approval. Please wait for approval to access the app.',
-          [{ text: 'OK' }]
+          "Account Pending Approval",
+          "Your account is pending admin approval. Please wait for approval to access the app.",
+          [{ text: "OK" }],
         );
         setIsLoading(false);
         return;
@@ -96,24 +97,27 @@ export default function LoginScreen() {
 
       if (!userData.isActive) {
         await auth.signOut();
-        Alert.alert('Account Inactive', 'Your account has been deactivated. Please contact admin.');
+        Alert.alert(
+          "Account Inactive",
+          "Your account has been deactivated. Please contact admin.",
+        );
         setIsLoading(false);
         return;
       }
     } catch (error: any) {
-      let errorMessage = 'An error occurred during login';
+      let errorMessage = "An error occurred during login";
 
-      if (error.code === 'auth/user-not-found') {
-        errorMessage = 'No account found with this email';
-      } else if (error.code === 'auth/wrong-password') {
-        errorMessage = 'Incorrect password';
-      } else if (error.code === 'auth/invalid-email') {
-        errorMessage = 'Invalid email address';
-      } else if (error.code === 'auth/too-many-requests') {
-        errorMessage = 'Too many attempts. Please try again later';
+      if (error.code === "auth/user-not-found") {
+        errorMessage = "No account found with this email";
+      } else if (error.code === "auth/wrong-password") {
+        errorMessage = "Incorrect password";
+      } else if (error.code === "auth/invalid-email") {
+        errorMessage = "Invalid email address";
+      } else if (error.code === "auth/too-many-requests") {
+        errorMessage = "Too many attempts. Please try again later";
       }
 
-      Alert.alert('Login Failed', errorMessage);
+      Alert.alert("Login Failed", errorMessage);
     } finally {
       setIsLoading(false);
     }
@@ -122,67 +126,71 @@ export default function LoginScreen() {
   const handleForgotPassword = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      Alert.alert('Email Required', 'Please enter your email first, then tap Forgot Password.');
+      Alert.alert(
+        "Email Required",
+        "Please enter your email first, then tap Forgot Password.",
+      );
       return;
     }
 
     if (!/\S+@\S+\.\S+/.test(trimmedEmail)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      Alert.alert("Invalid Email", "Please enter a valid email address.");
       return;
     }
 
     try {
       await sendPasswordResetEmail(auth, trimmedEmail);
       Alert.alert(
-        'Reset Link Sent',
-        'If this email is registered, you will receive a password reset link shortly.'
+        "Reset Link Sent",
+        "If this email is registered, you will receive a password reset link shortly.",
       );
     } catch (error: any) {
-      let errorMessage = 'Failed to send reset link. Please try again.';
-      if (error.code === 'auth/invalid-email') {
-        errorMessage = 'Invalid email address.';
-      } else if (error.code === 'auth/too-many-requests') {
-        errorMessage = 'Too many attempts. Please try again later.';
+      let errorMessage = "Failed to send reset link. Please try again.";
+      if (error.code === "auth/invalid-email") {
+        errorMessage = "Invalid email address.";
+      } else if (error.code === "auth/too-many-requests") {
+        errorMessage = "Too many attempts. Please try again later.";
       }
-      Alert.alert('Reset Failed', errorMessage);
+      Alert.alert("Reset Failed", errorMessage);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-    >
-      <View style={styles.container}>
-        <LinearGradient
-          colors={[Colors.primary[400], Colors.primary[600], Colors.primary[700]]}
-          style={styles.topSection}
-        >
-          {/* Decorative Circles */}
-          <View style={styles.decorativeCircle1} />
-          <View style={styles.decorativeCircle2} />
+    <View style={styles.container}>
+      <LinearGradient
+        colors={[
+          Colors.primary[400],
+          Colors.primary[600],
+          Colors.primary[700],
+        ]}
+        style={styles.topSection}
+      >
+        {/* Decorative Circles */}
+        <View style={styles.decorativeCircle1} />
+        <View style={styles.decorativeCircle2} />
 
-          <SafeAreaView style={styles.topContent}>
-            <Animated.View entering={FadeInUp.duration(1000)} style={styles.animationContainer}>
-              <LottieView
-                ref={lottieRef}
-                source={require('../../assets/animations/auth.json')} // Add your login Lottie
-                style={styles.lottieAnimation}
-                autoPlay
-                loop
-                speed={0.8}
-              />
-            </Animated.View>
+        <SafeAreaView style={styles.topContent}>
+          <Animated.View
+            entering={FadeInUp.duration(1000)}
+            style={styles.animationContainer}
+          >
+            <AuthHeroAnimated />
+          </Animated.View>
 
-            <Animated.View entering={FadeInUp.delay(200).duration(800)}>
-              <Text style={styles.welcomeTitle}>Welcome Back</Text>
-              <Text style={styles.welcomeSubtitle}>Sign in to continue to Smart Society</Text>
-            </Animated.View>
-          </SafeAreaView>
-        </LinearGradient>
+          <Animated.View entering={FadeInUp.delay(200).duration(800)}>
+            <Text style={styles.welcomeTitle}>Welcome Back</Text>
+            <Text style={styles.welcomeSubtitle}>
+              Sign in to continue to Smart Society
+            </Text>
+          </Animated.View>
+        </SafeAreaView>
+      </LinearGradient>
 
-        {/* White Drawer Container */}
+      {/* White Drawer Container */}
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <Animated.View
           entering={SlideInDown.duration(1000).springify()}
           style={styles.drawerContainer}
@@ -190,72 +198,82 @@ export default function LoginScreen() {
           {/* Handle Bar */}
           <View style={styles.handleBar} />
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.keyboardView}
+          <KeyboardAwareScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            bounces={false}
+            enableOnAndroid
+            enableAutomaticScroll
+            extraHeight={Platform.OS === 'android' ? 140 : 0}
+            extraScrollHeight={Platform.OS === 'android' ? 24 : 16}
+            enableResetScrollToCoords
+            resetScrollToCoords={{ x: 0, y: 0 }}
+            keyboardOpeningTime={0}
           >
-            <ScrollView
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              bounces={false}
+            <View style={styles.formContainer}>
+            <Text style={styles.formTitle}>Sign In</Text>
+
+            <Input
+              label="Email Address"
+              placeholder="Enter your email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              icon="mail-outline"
+              error={errors.email}
+            />
+
+            <Input
+              label="Password"
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={setPassword}
+              isPassword
+              icon="lock-closed-outline"
+              error={errors.password}
+            />
+
+            <TouchableOpacity
+              style={styles.forgotPassword}
+              onPress={handleForgotPassword}
             >
-              <View style={styles.formContainer}>
-                <Text style={styles.formTitle}>Sign In</Text>
+              <Text style={styles.forgotPasswordText}>
+                Forgot Password?
+              </Text>
+            </TouchableOpacity>
 
-                <Input
-                  label="Email Address"
-                  placeholder="Enter your email"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  icon="mail-outline"
-                  error={errors.email}
-                />
+            <Button
+              title="Sign In"
+              onPress={handleLogin}
+              isLoading={isLoading}
+              fullWidth
+              style={styles.loginButton}
+            />
 
-                <Input
-                  label="Password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChangeText={setPassword}
-                  isPassword
-                  icon="lock-closed-outline"
-                  error={errors.password}
-                />
+            {/* Divider */}
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>OR</Text>
+              <View style={styles.dividerLine} />
+            </View>
 
-                <TouchableOpacity style={styles.forgotPassword} onPress={handleForgotPassword}>
-                  <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-                </TouchableOpacity>
-
-                <Button
-                  title="Sign In"
-                  onPress={handleLogin}
-                  isLoading={isLoading}
-                  fullWidth
-                  style={styles.loginButton}
-                />
-
-                {/* Divider */}
-                <View style={styles.divider}>
-                  <View style={styles.dividerLine} />
-                  <Text style={styles.dividerText}>OR</Text>
-                  <View style={styles.dividerLine} />
-                </View>
-
-                {/* Sign Up Link */}
-                <View style={styles.signupContainer}>
-                  <Text style={styles.signupText}>Don't have an account? </Text>
-                  <TouchableOpacity onPress={() => router.push('/(auth)/signup')}>
-                    <Text style={styles.signupLink}>Create Account</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </ScrollView>
-          </KeyboardAvoidingView>
+            {/* Sign Up Link */}
+            <View style={styles.signupContainer}>
+              <Text style={styles.signupText}>Don't have an account? </Text>
+              <TouchableOpacity
+                onPress={() => router.push("/(auth)/signup")}
+              >
+                <Text style={styles.signupLink}>Create Account</Text>
+              </TouchableOpacity>
+            </View>
+            </View>
+          </KeyboardAwareScrollView>
         </Animated.View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -268,29 +286,29 @@ const styles = StyleSheet.create({
     height: height * 0.33,
     borderBottomLeftRadius: BorderRadius.xl * 2,
     borderBottomRightRadius: BorderRadius.xl * 2,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   decorativeCircle1: {
-    position: 'absolute',
+    position: "absolute",
     width: 300,
     height: 300,
     borderRadius: 150,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
     top: -100,
     right: -100,
   },
   decorativeCircle2: {
-    position: 'absolute',
+    position: "absolute",
     width: 200,
     height: 200,
     borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
     bottom: -50,
     left: -50,
   },
   topContent: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: "center",
     paddingHorizontal: Spacing.xl,
     zIndex: 1,
   },
@@ -299,21 +317,17 @@ const styles = StyleSheet.create({
     height: 150,
     marginTop: -20,
   },
-  lottieAnimation: {
-    width: '100%',
-    height: '105%',
-  },
   welcomeTitle: {
     ...Typography.h1,
     color: Colors.text.inverse,
-    textAlign: 'center',
-    fontWeight: '800',
+    textAlign: "center",
+    fontWeight: "800",
     marginBottom: Spacing.xs,
   },
   welcomeSubtitle: {
     ...Typography.body1,
     color: Colors.text.inverse,
-    textAlign: 'center',
+    textAlign: "center",
     opacity: 0.9,
   },
   drawerContainer: {
@@ -328,46 +342,46 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 10,
   },
+  keyboardContainer: {
+    flex: 1,
+  },
   handleBar: {
     width: 40,
     height: 4,
     backgroundColor: Colors.neutral[300],
     borderRadius: 2,
-    alignSelf: 'center',
+    alignSelf: "center",
     marginBottom: Spacing.lg,
-  },
-  keyboardView: {
-    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.xxxl,
   },
   formContainer: {
-    flex: 1,
+    paddingBottom: Spacing.lg,
   },
   formTitle: {
     ...Typography.h3,
     color: Colors.text.primary,
     marginBottom: Spacing.xl,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   forgotPassword: {
-    alignSelf: 'flex-end',
+    alignSelf: "flex-end",
     marginBottom: Spacing.lg,
   },
   forgotPasswordText: {
     ...Typography.body2,
     color: Colors.primary[600],
-    fontWeight: '600',
+    fontWeight: "600",
   },
   loginButton: {
     marginBottom: Spacing.lg,
   },
   divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     marginVertical: Spacing.md,
   },
   dividerLine: {
@@ -381,9 +395,9 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
   },
   signupContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
     marginTop: Spacing.md,
   },
   signupText: {
@@ -393,6 +407,6 @@ const styles = StyleSheet.create({
   signupLink: {
     ...Typography.body1,
     color: Colors.primary[600],
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });

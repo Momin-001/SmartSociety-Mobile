@@ -82,6 +82,8 @@ export default function TabLayout() {
           name="chatbot"
           options={{
             title: 'Chatbot',
+            // Android: tab bar + keyboard often leaves the composer under the keyboard; hide bar while typing.
+            tabBarHideOnKeyboard: Platform.OS === 'android',
             tabBarIcon: ({ color, size }) => (
               <Ionicons name="chatbubbles" size={size} color={color} />
             ),
